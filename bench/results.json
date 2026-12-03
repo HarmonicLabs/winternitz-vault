@@ -102,5 +102,57 @@
         "mem": "1237787"
       }
     ]
+  },
+  {
+    "name": "Plinth",
+    "compiler": "plutus-tx-plugin 1.72.0.0",
+    "scriptBytes": 1545,
+    "genesis": {
+      "budget": {
+        "steps": "16814480",
+        "memory": "66234"
+      },
+      "fee": "320972",
+      "txBytes": 3534
+    },
+    "perChainStep": {
+      "steps": "266729",
+      "memory": "204"
+    },
+    "unlock": {
+      "steps": "289311756",
+      "memory": "574208"
+    },
+    "unlockBase": {
+      "steps": "181286511",
+      "memory": "491588"
+    },
+    "allowSpend": {
+      "steps": "11721042",
+      "memory": "45873"
+    },
+    "spend": [
+      {
+        "inputs": 1,
+        "fee": "354098",
+        "txBytes": 2641,
+        "cpu": "289311756",
+        "mem": "574208"
+      },
+      {
+        "inputs": 2,
+        "fee": "360943",
+        "txBytes": 2695,
+        "cpu": "317348988",
+        "mem": "620246"
+      },
+      {
+        "inputs": 6,
+        "fee": "389125",
+        "txBytes": 2911,
+        "cpu": "429589877",
+        "mem": "804397"
+      }
+    ]
   }
 ]

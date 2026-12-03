@@ -60,10 +60,11 @@ function implementations(): Implementation[]
     const plinth = root( "onchain/plutus/out/winternitz_vault.hex" );
     if( existsSync( plinth ) )
     {
-        const versionFile = root( "onchain/plutus/out/winternitz_vault.version" );
+        // the Plinth compiler is the plutus-tx-plugin package: its version is pinned in cabal.project
+        const pinned = /plutus-tx-plugin\s*==\s*([\d.]+)/.exec( readFileSync( root( "onchain/plutus/cabal.project" ), "utf8" ) );
         found.push( {
             name: "Plinth",
-            compiler: existsSync( versionFile ) ? readFileSync( versionFile, "utf8" ).trim() : "plutus-tx-plugin",
+            compiler: "plutus-tx-plugin " + ( pinned?.[1] ?? "?" ),
             program: programFromCborHex( readFileSync( plinth, "utf8" ).trim() ),
         } );
     }

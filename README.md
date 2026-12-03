@@ -230,7 +230,7 @@ ledger file next to a newer chain state.
 ```
 onchain/pebble/     the contract: src/index.pebble, the verifier: src/wots.pebble
 onchain/aiken/      the same contract in Aiken, for comparison
-onchain/plutus/     the Plinth (PlutusTx) toolchain; the port of the contract is in progress
+onchain/plutus/     the same contract in Plinth (PlutusTx), for comparison
 offchain/src/       TypeScript on @harmoniclabs/buildooor
   wots.ts             the reference signer and verifier
   message.ts          what a signature signs; serialiseData.ts: the node's exact encoding
@@ -247,50 +247,67 @@ devnet/             bootstrap.sh, stop.sh
 
 ## Pebble, Aiken, Plinth
 
-The contract that is deployed is the Pebble one. It is also written in Aiken,
-with the same parameter, datum and redeemers, so that the same off-chain code,
-the same conformance suite and the same benchmark run against both. A Plinth
-(PlutusTx) port is in progress: its toolchain is in `onchain/plutus/`.
+The contract that is deployed is the Pebble one. It is also written in Aiken
+and in Plinth (PlutusTx), with the same parameter, datum and redeemers, so
+that the same off-chain code, the same conformance suite and the same
+benchmark run against all three.
 
 <!-- bench:begin -->
-| | Pebble 0.6.1 | Aiken 1.1.24 |
-|---|---:|---:|
-| Script size (bytes) | 1,501 | 1,967 |
-| `unlock`, 405 chain steps: CPU steps | 287.3M | 353.3M |
-| `unlock`, 405 chain steps: memory units | 514.5K | 756.3K |
-| — one chain step: CPU / memory | 266,729 / 204 | 266,729 / 204 |
-| `allowSpend`, per UTxO: CPU steps | 14.7M | 25.4M |
-| `allowSpend`, per UTxO: memory units | 45.5K | 74.7K |
-| `genesis`: CPU steps | 18.0M | 29.1M |
-| Spend, key UTxO alone: fee (lovelace) | 350,413 | 375,507 |
-| Spend gathering 5 more UTxOs: fee (lovelace) | 385,842 | 432,798 |
+| | Pebble 0.6.1 | Aiken 1.1.24 | Plinth 1.72.0.0 |
+|---|---:|---:|---:|
+| Script size (bytes) | 1,501 | 1,967 | 1,545 |
+| `unlock`, 405 chain steps: CPU steps | 287.3M | 353.3M | 289.3M |
+| `unlock`, 405 chain steps: memory units | 514.5K | 756.3K | 574.2K |
+| — one chain step: CPU / memory | 266,729 / 204 | 266,729 / 204 | 266,729 / 204 |
+| `allowSpend`, per UTxO: CPU steps | 14.7M | 25.4M | 11.7M |
+| `allowSpend`, per UTxO: memory units | 45.5K | 74.7K | 45.9K |
+| `genesis`: CPU steps | 18.0M | 29.1M | 16.8M |
+| `genesis`: memory units | 52.6K | 87.9K | 66.2K |
+| Spend, key UTxO alone: fee (lovelace) | 350,413 | 375,507 | 354,098 |
+| Spend gathering 5 more UTxOs: fee (lovelace) | 385,842 | 432,798 | 389,125 |
 
 Full tables: [bench/results.md](bench/results.md) (`npm run bench`).
 <!-- bench:end -->
 
 How they are compared:
 
-- **Same algorithm, written the same way.** The verifier is the same in both
-  languages, down to the shape of its loops; so is the contract logic. Each
-  uses its language's ordinary constructs and default compiler settings.
+- **Same algorithm, written the same way.** The verifier is the same in the
+  three languages, down to the shape of its loops; so is the contract logic.
+  Each uses its language's ordinary constructs and default compiler settings:
+  Pebble's `contract` and `state`, Aiken's typed validator and standard
+  library, Plinth's data-backed ledger API (`PlutusLedgerApi.Data.V3`) and
+  `asData` types. The hot loop calls builtins directly in all three.
 - **Same transactions.** `bench/bench.ts` builds real transactions with the
   off-chain code, and only the script differs.
 - **Same signature cost.** The message depends on the script's hash, and a
   signature's cost on the message, so every `unlock` is reported for the same
   405 chain steps. This is exact: the verifier's cost is linear in the steps.
 - **Same evaluator**, with preprod's cost model: the machine buildooor uses.
-  Both builds were also run end to end on the devnet
-  (`VAULT_SCRIPT=aiken npm run e2e`), where the node computed the same budgets.
+  Each build was also run end to end on the devnet
+  (`VAULT_SCRIPT=aiken npm run e2e`, `VAULT_SCRIPT=plinth npm run e2e`), where
+  the node computed the same budgets.
 
-The hashing itself costs the same in both: a chain step is one builtin call
-either way. The difference is in everything around it: reading the script
-context, the loop over the digits, and how a conditional compiles (Pebble
-emits a UPLC `case` on the boolean, available since protocol version 11).
+What the numbers say:
+
+- The hashing itself costs the same everywhere: a chain step is one builtin
+  call in all three. The differences are in everything around it: reading the
+  script context, the loop over the digits, and how a conditional compiles.
+- Pebble and Plinth end up within about 1% of each other on the fee of a
+  spend. Pebble is ahead on memory in `unlock` and on script size, Plinth on
+  CPU in `allowSpend` and `genesis`.
+- Aiken is about 7% above Pebble on the fee of a simple spend and 12% when
+  five more UTxOs are gathered. Two things show: its conditionals compile to
+  `ifThenElse` with delayed branches where Pebble and Plinth emit a UPLC
+  `case` on the boolean (available since protocol version 11), and its
+  standard library walks a list to index it where the other two call the
+  `dropList` builtin, so its `allowSpend` also grows with the input's
+  position.
 
 `bench/results.md` ends with an experiment: the compiled Pebble contract with
 its four-comparison digit dispatch patched into a single UPLC `case` on the
-integer, which Pebble cannot express yet. It saves a further 9% CPU and 18%
-memory in `unlock`.
+integer, which Pebble cannot express yet (Plinth can, with `caseInteger`). It
+saves a further 9% CPU and 18% memory in `unlock`, and the node accepts it
+(`VAULT_SCRIPT=int-switch npm run e2e`).
 
 ## License
 

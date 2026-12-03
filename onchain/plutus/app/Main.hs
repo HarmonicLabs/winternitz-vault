@@ -35,7 +35,7 @@ import System.Exit (die)
 import System.FilePath (takeDirectory)
 import UntypedPlutusCore qualified as UPLC
 
-import Placeholder (compiledPlaceholderValidator)
+import WinternitzVault (compiledVault)
 
 main :: IO ()
 main = do
@@ -48,7 +48,7 @@ main = do
 
 export :: FilePath -> IO ()
 export outFile = do
-  let code = compiledPlaceholderValidator
+  let code = compiledVault
       UPLC.Program _ version _ = getPlcNoAnn code
       script = serialiseCompiledCode code
       bytes = SBS.fromShort script

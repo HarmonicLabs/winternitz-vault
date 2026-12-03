@@ -14,20 +14,16 @@ repository cardano-haskell-packages
     c00aae8461a256275598500ea0e187588c35a5d5d7454fb57eac18d9edb86a56
     d4a35cd3121aa00d18544bb0ac01c3e1691d618f462c46129271bccf39f7e8ee
 
--- Pinned, so the build plan is reproducible.
---
--- These are the states the plutus 1.72.0.0 packages in ~/.cabal/store were
--- built against: with them cabal reuses those builds. A newer Hackage state
--- also solves, but picks newer dependencies and rebuilds plutus-core,
--- plutus-tx and plutus-ledger-api from scratch (about 20 minutes).
+-- Pinned, so the build plan is reproducible. A newer Hackage state also
+-- solves; it only picks newer dependencies.
 --
 -- At this CHaP state the newest plutus line is 1.72.0.0.
 index-state:
   , hackage.haskell.org 2025-10-17T00:26:22Z
   , cardano-haskell-packages 2026-10-17T12:00:00Z
 
--- plutus-tx-plugin is a GHC plugin and only builds with GHC 9.6.x or 9.12.x.
--- The default `ghc` on this machine is 9.2.8, so the compiler is pinned here.
+-- plutus-tx-plugin is a GHC plugin and only builds with GHC 9.6.x or 9.12.x:
+-- the compiler is pinned here, whatever the default `ghc` is.
 with-compiler: ghc-9.6.6
 
 packages: .
@@ -37,9 +33,7 @@ packages: .
 --
 -- 1.72.0.0 and not 1.71.0.0: 1.71.0.0 emits `case` on `Data` even when
 -- targeting UPLC 1.1.0, which fails on chain at protocol version 11
--- (NOTES.md, gotcha 5). 1.71.0.0 is also built in the store: to go back,
--- replace 1.72.0.0 with 1.71.0.0 below and set the CHaP index-state above to
--- 2026-10-06T19:41:19Z.
+-- (NOTES.md, gotcha 5).
 constraints:
     plutus-core       ==1.72.0.0
   , plutus-ledger-api ==1.72.0.0

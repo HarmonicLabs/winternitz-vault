@@ -37,7 +37,7 @@ function children( t: UPLCTerm ): UPLCTerm[]
     if( t instanceof Case ) return [ t.constrTerm, ...t.continuations ];
     const any = t as unknown as Record<string, unknown>;
     const out: UPLCTerm[] = [];
-    for( const key of [ "delayedTerm", "termToForce", "terms" ] )
+    for( const key of [ "delayedTerm", "forced", "terms" ] )
     {
         const v = any[ key ];
         if( Array.isArray( v ) ) out.push( ...v as UPLCTerm[] );
