@@ -1,0 +1,13 @@
+name = "winternitz/vault"
+version = "0.1.0"
+compiler = "v1.1.24"
+plutus = "v3"
+license = "Apache-2.0"
+description = "Winternitz vault: the Aiken port, for comparison with the Pebble contract"
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v4.0.0"
+source = "github"
+
+[config]

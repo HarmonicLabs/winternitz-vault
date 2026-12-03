@@ -1,0 +1,156 @@
+// ===========================================================================
+//  Winternitz Vault
+// ===========================================================================
+//
+//  An address that no elliptic-curve key can spend from. Whatever sits there
+//  moves only with a Winternitz one-time signature, which rests on nothing
+//  but blake2b-256 being hard to invert: no Ed25519 signature is asked for,
+//  so an attacker who can forge those gains nothing here.
+//
+//  The address is permanent, the key is not. A Winternitz key signs once, so
+//  the vault keeps the hash of its CURRENT key in the datum of one UTxO, the
+//  key UTxO, marked by an NFT that exists once and never leaves the address:
+//
+//      genesis      mints the NFT into the first key UTxO. It needs the
+//                   genesis UTxO, a parameter of the script, to be spent: so
+//                   it runs once, and script, address and NFT are unique to
+//                   this vault.
+//      unlock       spends the key UTxO with a signature by the current key,
+//                   and must put the NFT back at the same address under the
+//                   hash of the NEXT key.
+//      allowSpend   spends any other UTxO of the address, whatever its datum,
+//                   in a transaction that also spends the key UTxO: one
+//                   signature authorises all of them.
+//
+//  So the vault is funded by plain payments to its address, from any wallet,
+//  as many times as one likes, and every spend rotates the key.
+//
+//  What is signed. A signature cannot cover the transaction hash, because the
+//  signature travels in the redeemer and the redeemer is part of what the
+//  transaction hash commits to (through the script data hash). So the vault
+//  signs what decides where the value goes, as the script itself sees it:
+//
+//      message = blake2b_256( serialiseData( tx.inputs ) ++ serialiseData( tx.outputs ) )
+//
+//    * the outputs: every recipient, amount, datum and reference script, the
+//      next key among them, is fixed by the owner. Whoever sees the signature
+//      in the mempool can only resubmit the same payments;
+//    * the inputs: the signature is good for these UTxOs only, and nobody can
+//      add or remove one.
+//
+//  With inputs and outputs fixed, value conservation fixes the fee and the
+//  mint as well. Collateral, reference inputs and the validity interval are
+//  left free on purpose: if the collateral is spent or the reference script
+//  moves, the SAME signature still authorises a rebuilt transaction, and the
+//  key does not have to sign a second time.
+//
+//      datum     Key          Constr 0 [ B keyHash ]
+//      redeemer  allowSpend   Constr 0 [ I ownInputIdx, I keyInputIdx ]
+//                unlock       Constr 1 [ B signature, I ownInputIdx, I outIdx, B nextKeyHash ]
+//                genesis      Constr 1 [ I genesisInputIdx, I keyOutIdx ]
+//
+//  (the methods of a state are numbered on their own; the others together,
+//  spends first: so `allowSpend` is 0 in both places it is declared)
+//
+//  Nothing is searched for: every input and output a method looks at is named
+//  by its index in the redeemer, and the method checks that it is the right
+//  one. A wrong index can only make the transaction fail.
+
+import { verify } from "./wots";
+
+// name of the NFT that marks the key UTxO; its policy is this script
+const KEY_NFT_NAME: bytes = "key";
+
+// The input a spend method is validating: the redeemer says where it is.
+function ownInput( tx: Tx, spendingRef: TxOutRef, ownInputIdx: int ): TxIn {
+    const own = tx.inputs[ ownInputIdx ];
+    assert own.ref == spendingRef else "ownInputIdx is not the input being spent";
+    return own;
+}
+
+// ---------------------------------------------------------------------------
+//  true if the input at `keyInputIdx` is the key UTxO of the vault whose
+//  input is being validated, and is ANOTHER input.
+//
+//  The key UTxO runs `unlock`, which checks the signature over every input of
+//  the transaction: that is the whole validation of this one. "Another" is
+//  what keeps the key UTxO itself out of here: there is one NFT, so an input
+//  that holds it never finds a second one to point at.
+// ---------------------------------------------------------------------------
+function spentWithKey( tx: Tx, spendingRef: TxOutRef, ownInputIdx: int, keyInputIdx: int ): boolean {
+    const assumedKeyInput = tx.inputs[ keyInputIdx ];
+    return assumedKeyInput.ref != spendingRef
+        && assumedKeyInput.resolved.value.amountOf(
+            ownInput( tx, spendingRef, ownInputIdx ).resolved.address.payment.hash(),
+            KEY_NFT_NAME
+        ) == 1;
+}
+
+contract WinternitzVault {
+
+    // a UTxO the genesis transaction spends: no two vaults share one
+    param genesisUtxoRef: TxOutRef;
+
+    // Mints the key NFT into the genesis key UTxO.
+    //
+    // The genesis UTxO can be spent once, so this runs once: the NFT can never
+    // be minted again, nor burnt.
+    mint genesis( genesisInputIdx: int, keyOutIdx: int ) {
+        const { tx, policy } = context;
+
+        assert tx.inputs[ genesisInputIdx ].ref == this.genesisUtxoRef else "the genesis UTxO is not spent";
+        assert tx.mint.amountOf( policy, KEY_NFT_NAME ) == 1 else "one key NFT, once";
+
+        // it starts where it will always be: at this script, under a key
+        const keyOut = tx.outputs[ keyOutIdx ];
+        assert keyOut.value.amountOf( policy, KEY_NFT_NAME ) == 1 else "the key NFT is not in that output";
+        assert keyOut.address.payment == Credential.Script{ hash: policy } else "the key NFT must start in the vault";
+
+        const InlineDatum{ datum } = keyOut.datum;
+        const Key{ keyHash } = datum as WinternitzVault;
+        assert keyHash.length() == 32 else "a key hash is 32 bytes";
+        assert datum == WinternitzVault.Key{ keyHash }.toData() else "the datum is a key hash and nothing else";
+    }
+
+    state Key {
+        // blake2b_256 of the Winternitz public key that signs the next spend
+        keyHash: bytes
+
+        // A UTxO whose datum only LOOKS like a key (the unit datum does): it
+        // holds no NFT, and is spent like any other UTxO of the address.
+        spend allowSpend( ownInputIdx: int, keyInputIdx: int ) {
+            const { tx, spendingRef } = context;
+            assert spentWithKey( tx, spendingRef, ownInputIdx, keyInputIdx ) else "the key UTxO is not spent";
+        }
+
+        // The transaction's one signature, and the rotation of the key.
+        spend unlock( signature: bytes, ownInputIdx: int, outIdx: int, nextKeyHash: bytes ) {
+            const { tx, spendingRef, state: { keyHash } } = context;
+
+            const message = std.crypto.blake2b_256(
+                std.builtins.serialiseData( tx.inputs.toData() )
+                + std.builtins.serialiseData( tx.outputs.toData() )
+            );
+
+            assert verify( keyHash, message, signature ) else "wrong Winternitz signature";
+
+            // the NFT is preserved under this address...
+            const ownAddr = ownInput( tx, spendingRef, ownInputIdx ).resolved.address;
+            const nextOut = tx.outputs[ outIdx ];
+            assert nextOut.address == ownAddr else "the key NFT must stay at this address";
+            assert nextOut.value.amountOf( ownAddr.payment.hash(), KEY_NFT_NAME ) == 1 else "the key NFT must stay at this address";
+
+            // ...with the next key, which is not this one: this one has signed
+            assert nextKeyHash.length() == 32 else "a key hash is 32 bytes";
+            assert nextKeyHash != keyHash else "the next key must be a new one";
+            const InlineDatum{ datum: nextDatum } = nextOut.datum;
+            assert nextDatum == WinternitzVault.Key{ keyHash: nextKeyHash }.toData() else "the next key is not in the datum";
+        }
+    }
+
+    // Any other UTxO of the address: a deposit, the change of a spend.
+    spend allowSpend( ownInputIdx: int, keyInputIdx: int ) {
+        const { tx, spendingRef } = context;
+        assert spentWithKey( tx, spendingRef, ownInputIdx, keyInputIdx ) else "the key UTxO is not spent";
+    }
+}

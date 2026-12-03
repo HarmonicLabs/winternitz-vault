@@ -1,0 +1,53 @@
+// Tests of the Winternitz verifier's parts (`pebble test`).
+// Whole signatures, made by the reference implementation, are in
+// vectors.test.pebble; whole transactions in ../../test.
+
+import { walk, digitSum } from "./wots";
+
+// blake2b_256 applied n times, the plain way
+function chain( x: bytes, n: int ): bytes {
+    let acc = x;
+    for( let i = n; i > 0; i = i - 1 ) {
+        acc = std.crypto.blake2b_256( acc );
+    }
+    return acc;
+}
+
+// the sum of the 64 hex digits, the plain way
+function digitSumByLoop( msg: bytes ): int {
+    let sum = 0;
+    for( let i = 0; i < 32; i = i + 1 ) {
+        const b = msg.indexAt( i );
+        sum = sum + b / 16 + b % 16;
+    }
+    return sum;
+}
+
+test walk_hashes_fifteen_minus_digit_times() {
+    const x = std.crypto.blake2b_256( #cafe );
+    for( let d = 0; d < 16; d = d + 1 ) {
+        assert walk( d, x ) == chain( x, 15 - d ) else "walk disagrees with the counted loop";
+    }
+}
+
+test walk_of_the_last_digit_is_the_identity() {
+    assert walk( 15, #0123 ) == #0123;
+}
+
+test a_chain_walked_in_two_parts_ends_at_the_same_place( d: int via ( seed: int ) => seed % 16 ) {
+    // what a signer does ( d steps ) and then a verifier ( 15 - d steps ) is the whole chain
+    const secret = std.crypto.blake2b_256( #5ec7e7 );
+    assert walk( d, chain( secret, d ) ) == chain( secret, 15 );
+}
+
+test digit_sum_of_known_strings() {
+    assert digitSum( #0000000000000000000000000000000000000000000000000000000000000000 ) == 0;
+    assert digitSum( #ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ) == 960;
+    assert digitSum( #0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef ) == 480;
+    assert digitSum( #1000000000000000000000000000000000000000000000000000000000000008 ) == 9;
+}
+
+test digit_sum_is_the_sum_of_the_hex_digits( seed: int ) {
+    const msg = std.crypto.blake2b_256( std.bytes.fromInt( seed < 0 ? 0 - seed : seed ) );
+    assert digitSum( msg ) == digitSumByLoop( msg );
+}

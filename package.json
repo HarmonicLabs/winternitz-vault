@@ -1,0 +1,36 @@
+{
+  "name": "winternitz-vault",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Quantum-resistant Winternitz one-time-signature vaults for Cardano: Pebble on-chain, buildooor off-chain, with Aiken and Plinth ports for comparison",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "npm run build:pebble && npm run build:aiken",
+    "build:pebble": "cd onchain/pebble && pebble compile",
+    "build:aiken": "cd onchain/aiken && ${AIKEN:-aiken} build",
+    "build:plinth": "cd onchain/plutus && cabal run -v0 export-script -- out/winternitz_vault.hex",
+    "test": "npm run test:pebble && npm run test:offchain",
+    "test:pebble": "cd onchain/pebble && pebble test",
+    "test:offchain": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc -p .",
+    "bench": "tsx bench/bench.ts",
+    "devnet": "bash devnet/bootstrap.sh",
+    "devnet:stop": "bash devnet/stop.sh",
+    "e2e": "tsx scripts/e2e.ts",
+    "vault": "tsx scripts/vault.ts"
+  },
+  "dependencies": {
+    "@harmoniclabs/blockfrost-pluts": "^0.5.1",
+    "@harmoniclabs/buildooor": "^0.3.0",
+    "@harmoniclabs/crypto": "^0.3.2",
+    "@harmoniclabs/plutus-machine": "^3.1.0",
+    "@harmoniclabs/uplc": "^2.0.9"
+  },
+  "devDependencies": {
+    "@harmoniclabs/pebble-cli": "0.6.1",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

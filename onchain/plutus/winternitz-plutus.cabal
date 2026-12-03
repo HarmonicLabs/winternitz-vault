@@ -1,0 +1,76 @@
+cabal-version: 3.0
+name:          winternitz-plutus
+version:       0.1.0.0
+synopsis:
+  Plinth (PlutusTx) on-chain code: PlutusV3 scripts compiled to UPLC 1.1.0
+
+build-type:    Simple
+
+-- Haskell2010 on purpose: GHC2021 switches on PolyKinds, which the Plinth
+-- compiler rejects.
+common lang
+  default-language:   Haskell2010
+  default-extensions: ImportQualifiedPost
+  ghc-options:        -Wall
+
+-- Everything a module that contains Plinth (on-chain) code has to be compiled
+-- with. NOTES.md explains every flag; the short version is in the comments.
+common plinth
+  -- Plinth bindings are evaluated strictly on chain, and a lazy binding is
+  -- re-evaluated at every use: make strict the default.
+  default-extensions: Strict
+
+  -- GHC flags the Plinth docs require for every Plinth module
+  -- (plutus repo, doc/docusaurus/docs/using-plinth/extensions-flags-pragmas.md):
+  -- keep unfoldings in interface files, and switch off the GHC optimisations
+  -- that assume lazy evaluation.
+  ghc-options:
+    -fno-ignore-interface-pragmas -fno-omit-interface-pragmas
+    -fno-full-laziness -fno-spec-constr -fno-specialise -fno-strictness
+    -fno-unbox-strict-fields -fno-unbox-small-strict-fields
+
+  -- Needed for the plugin to work in GHCi / `cabal repl`; harmless otherwise
+  -- (plutus-tx README, "Building projects with plutus-tx").
+  ghc-options:        -fobject-code
+
+  -- Plinth compiler (plugin) options. The plugin module is `Plinth.Plugin`
+  -- since plutus-tx-plugin 1.63; options addressed to `PlutusTx.Plugin` are
+  -- silently ignored by GHC. Every optimisation pass is on by default, so
+  -- only two options are needed:
+  --
+  -- target-version=1.1.0   REQUIRED before protocol version 12: since 1.71
+  --                        the plugin defaults to UPLC 1.2.0, which the chain
+  --                        rejects at protocol version 11.
+  -- remove-trace           drop every `trace` call and its message string,
+  --                        including the ones inside library functions such
+  --                        as `check` and `traceError`.
+  ghc-options:
+    -fplugin-opt Plinth.Plugin:target-version=1.1.0
+    -fplugin-opt Plinth.Plugin:remove-trace
+
+-- The plutus-* versions are pinned in one place only: `constraints:` in
+-- cabal.project.
+library
+  import:          lang, plinth
+  hs-source-dirs:  src
+  exposed-modules: Placeholder
+  build-depends:
+    , base               >=4.18 && <4.19
+    , plutus-ledger-api
+    , plutus-tx
+    , plutus-tx-plugin
+
+executable export-script
+  import:         lang
+  hs-source-dirs: app
+  main-is:        Main.hs
+  build-depends:
+    , base
+    , base16-bytestring
+    , bytestring
+    , directory
+    , filepath
+    , plutus-core
+    , plutus-ledger-api
+    , plutus-tx
+    , winternitz-plutus

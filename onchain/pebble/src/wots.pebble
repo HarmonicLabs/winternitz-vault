@@ -1,0 +1,107 @@
+// ===========================================================================
+//  Winternitz one-time signatures, w = 16, over blake2b-256
+// ===========================================================================
+//
+//  A key is 67 hash chains of 15 steps each. Its 67 chain ENDS, concatenated
+//  and hashed, are the key hash. A signature of a 32-byte digest gives, for
+//  every chain, the element that is `digit` steps from the start; the verifier
+//  walks the remaining `15 - digit` steps and must arrive at the ends.
+//
+//      chains  0..63   signed with the 64 hex digits of the digest, in order
+//      chains 64..66   signed with the 3 hex digits of the checksum
+//      checksum        the sum of ( 15 - digit ) over the 64 digest digits
+//
+//  Whoever sees a signature can walk any chain FORWARD, that is, sign a larger
+//  digit. The checksum is what stops them: a digest with a larger digit has a
+//  smaller checksum, and one of its three chains would have to go backwards.
+//
+//  Layout of the 2144-byte signature: element `i` is bytes [ 32 i, 32 i + 32 ).
+
+// ---------------------------------------------------------------------------
+//  blake2b_256 applied ( 15 - d ) times to x, for a digit d in 0..15.
+//
+//  A counted loop pays for a subtraction, a comparison and a call on every
+//  hash; here the hashes are written out and the digit only picks the path,
+//  with four comparisons. Reading it as binary: 15 - d = 8 a + 4 b + 2 c + e,
+//  and each level of the tree applies its 8, 4, 2 or 1 hashes or does not.
+// ---------------------------------------------------------------------------
+export function walk( d: int, x: bytes ): bytes {
+    using { blake2b_256 } = std.crypto;
+    return d < 8
+        ? blake2b_256( blake2b_256( blake2b_256( blake2b_256( blake2b_256( blake2b_256( blake2b_256( blake2b_256(
+            d < 4
+            ? blake2b_256( blake2b_256( blake2b_256( blake2b_256(
+                d < 2
+                ? blake2b_256( blake2b_256( d < 1 ? blake2b_256( x ) : x ) )
+                : ( d < 3 ? blake2b_256( x ) : x )
+            ) ) ) )
+            : (
+                d < 6
+                ? blake2b_256( blake2b_256( d < 5 ? blake2b_256( x ) : x ) )
+                : ( d < 7 ? blake2b_256( x ) : x )
+            )
+        ) ) ) ) ) ) ) )
+        : (
+            d < 12
+            ? blake2b_256( blake2b_256( blake2b_256( blake2b_256(
+                d < 10
+                ? blake2b_256( blake2b_256( d < 9 ? blake2b_256( x ) : x ) )
+                : ( d < 11 ? blake2b_256( x ) : x )
+            ) ) ) )
+            : (
+                d < 14
+                ? blake2b_256( blake2b_256( d < 13 ? blake2b_256( x ) : x ) )
+                : ( d < 15 ? blake2b_256( x ) : x )
+            )
+        );
+}
+
+// how many of the bits that `mask` selects in every byte are set in `msg`
+function ones( msg: bytes, mask: int ): int {
+    using { andByteString, countSetBits, replicateByte } = std.builtins;
+    return countSetBits( andByteString( false, msg, replicateByte( 32, mask ) ) );
+}
+
+// ---------------------------------------------------------------------------
+//  The sum of the 64 hex digits of a 32-byte string.
+//
+//  A hex digit is 8 b3 + 4 b2 + 2 b1 + b0, so the sum of all of them is the
+//  count of set bits at each of the four positions, weighted. That is four
+//  population counts instead of 64 additions inside the loop.
+// ---------------------------------------------------------------------------
+export function digitSum( msg: bytes ): int {
+    return ones( msg, 0x11 )
+        + 2 * ones( msg, 0x22 )
+        + 4 * ones( msg, 0x44 )
+        + 8 * ones( msg, 0x88 );
+}
+
+// ---------------------------------------------------------------------------
+//  true if `sig` is the signature of the 32-byte digest `msg` by the key whose
+//  hash is `keyHash`.
+//
+//  `sig` is not checked to be 2144 bytes: a shorter one leaves some chain end
+//  shorter than 32 bytes, and then the ends cannot hash to `keyHash`; bytes
+//  past 2144 are never read.
+// ---------------------------------------------------------------------------
+export function verify( keyHash: bytes, msg: bytes, sig: bytes ): boolean {
+    let ends: bytes = #;
+
+    // one byte of the digest is two digits: two chains
+    for( let i = 0; i < 32; i = i + 1 ) {
+        const b = msg.indexAt( i );
+        const at = i * 64;
+        ends = ends
+            + walk( b / 16, sig.slice( at, 32 ) )
+            + walk( b % 16, sig.slice( at + 32, 32 ) );
+    }
+
+    // 64 * 15 - digitSum: at most 960, three hex digits
+    const checksum = 960 - digitSum( msg );
+    ends = ends
+        + walk( checksum / 256, sig.slice( 2048, 32 ) )
+        + walk( ( checksum / 16 ) % 16, sig.slice( 2080, 32 ) )
+        + walk( checksum % 16, sig.slice( 2112, 32 ) );
+
+    return std.crypto.blake2b_256( ends ) == keyHash;
+}

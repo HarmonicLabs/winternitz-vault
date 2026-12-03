@@ -1,0 +1,13 @@
+node_modules/
+.devnet/
+.work/
+dist-newstyle/
+onchain/aiken/build/
+onchain/pebble/out-debug/
+
+# keys, seeds and the record of what they signed never go in the repository
+.vault/
+*.skey
+.env
+.env.local
+bench/out/

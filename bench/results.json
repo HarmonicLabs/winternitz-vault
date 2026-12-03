@@ -1,0 +1,106 @@
+[
+  {
+    "name": "Pebble",
+    "compiler": "pebble 0.6.1",
+    "scriptBytes": 1501,
+    "genesis": {
+      "budget": {
+        "steps": "18044851",
+        "memory": "52558"
+      },
+      "fee": "316400",
+      "txBytes": 3444
+    },
+    "perChainStep": {
+      "steps": "266729",
+      "memory": "204"
+    },
+    "unlock": {
+      "steps": "287281470",
+      "memory": "514515"
+    },
+    "unlockBase": {
+      "steps": "179256225",
+      "memory": "431895"
+    },
+    "allowSpend": {
+      "steps": "14728286",
+      "memory": "45466"
+    },
+    "spend": [
+      {
+        "inputs": 1,
+        "fee": "350413",
+        "txBytes": 2641,
+        "cpu": "287281470",
+        "mem": "514515"
+      },
+      {
+        "inputs": 2,
+        "fee": "357047",
+        "txBytes": 2695,
+        "cpu": "318331817",
+        "mem": "560146"
+      },
+      {
+        "inputs": 6,
+        "fee": "385842",
+        "txBytes": 2911,
+        "cpu": "442644736",
+        "mem": "742669"
+      }
+    ]
+  },
+  {
+    "name": "Aiken",
+    "compiler": "aiken 1.1.24",
+    "scriptBytes": 1967,
+    "genesis": {
+      "budget": {
+        "steps": "29082109",
+        "memory": "87926"
+      },
+      "fee": "360244",
+      "txBytes": 4378
+    },
+    "perChainStep": {
+      "steps": "266729",
+      "memory": "204"
+    },
+    "unlock": {
+      "steps": "353277044",
+      "memory": "756268"
+    },
+    "unlockBase": {
+      "steps": "245251799",
+      "memory": "673648"
+    },
+    "allowSpend": {
+      "steps": "25429858",
+      "memory": "74663"
+    },
+    "spend": [
+      {
+        "inputs": 1,
+        "fee": "375507",
+        "txBytes": 2641,
+        "cpu": "353277044",
+        "mem": "756268"
+      },
+      {
+        "inputs": 2,
+        "fee": "385277",
+        "txBytes": 2697,
+        "cpu": "395945382",
+        "mem": "834164"
+      },
+      {
+        "inputs": 6,
+        "fee": "432798",
+        "txBytes": 2921,
+        "cpu": "594379395",
+        "mem": "1237787"
+      }
+    ]
+  }
+]

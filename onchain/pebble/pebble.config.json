@@ -1,0 +1,6 @@
+{
+  "compilerVersion": "^0.6.1",
+  "entry": "./src/index.pebble",
+  "outDir": "./out",
+  "removeTraces": true
+}
