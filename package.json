@@ -16,6 +16,7 @@
     "typecheck": "tsc -p .",
     "bench": "tsx bench/bench.ts",
     "devnet": "bash devnet/bootstrap.sh",
+    "devnet:start": "bash devnet/start.sh",
     "devnet:stop": "bash devnet/stop.sh",
     "e2e": "tsx scripts/e2e.ts",
     "vault": "tsx scripts/vault.ts"

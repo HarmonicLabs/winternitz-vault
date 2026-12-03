@@ -98,7 +98,23 @@ export function vaultOf(
         parsed.version,
         new Application( parsed.body, UPLCConst.data( genesisUtxoRef.toData( "v3" ) ) )
     ) );
-    const script = Script.plutusV3( Cbor.encode( new CborBytes( new Uint8Array( applied ) ) ) );
+    return vaultOfScript(
+        genesisUtxoRef,
+        Script.plutusV3( Cbor.encode( new CborBytes( new Uint8Array( applied ) ) ) ),
+        network
+    );
+}
+
+/**
+ * The vault of a script that already has its genesis UTxO applied.
+ *
+ * A vault IS its script: recompile the contract, with any change or another
+ * compiler, and the same genesis UTxO gives another script, another address.
+ * So a vault that exists is loaded from the script it was created with, kept
+ * next to its keys, and never derived again from the current build.
+ */
+export function vaultOfScript( genesisUtxoRef: TxOutRef, script: Script, network: NetworkT = "testnet" ): Vault
+{
     const hash = script.hash;
     return {
         genesisUtxoRef,

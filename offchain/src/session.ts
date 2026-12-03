@@ -9,7 +9,9 @@
 //                     what the vault holds.
 //      master.seed    32 bytes: every Winternitz key of the vault, in order.
 //                     Key 0 is the genesis key, and key i + 1 follows key i.
-//      vault.json     which vault this is: its genesis UTxO.
+//      vault.json     which vault this is: its genesis UTxO, and its script.
+//                     A vault is the script it was created with, so that is
+//                     what is loaded, whatever the contract has become since.
 //      ledger.json    which keys have signed, and what (see keychain.ts).
 //      signed/        every spend transaction, written BEFORE it is submitted.
 //
@@ -19,13 +21,16 @@
 // ===========================================================================
 
 import {
-    Address, DataConstr, Tx, TxOut, TxOutRef, Value,
+    Address, DataConstr, Script, Tx, TxOut, TxOutRef, Value,
     type Data, type NetworkT, type UTxO,
 } from "@harmoniclabs/buildooor";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { awaitTx, type Chain } from "./chain/chain.ts";
-import { findKeyUtxo, holdsKeyNft, pebbleProgram, vaultOf, type KeyUtxo, type Vault, type VaultProgram } from "./contract.ts";
+import {
+    findKeyUtxo, holdsKeyNft, pebbleProgram, vaultOf, vaultOfScript,
+    type KeyUtxo, type Vault, type VaultProgram,
+} from "./contract.ts";
 import { KeyLedger, VaultKeychain } from "./keychain.ts";
 import { buildGenesis, buildSpend, withCollateral, type SpendResult } from "./tx.ts";
 import { loadOrCreateWallet, type Wallet } from "./wallet.ts";
@@ -78,8 +83,19 @@ export class VaultSession
         const vaultFile = join( home, "vault.json" );
         if( existsSync( vaultFile ) )
         {
-            const [ id, index ] = String( JSON.parse( readFileSync( vaultFile, "utf8" ) ).genesisUtxoRef ).split( "#" );
-            this._vault = vaultOf( new TxOutRef( { id, index: Number( index ) } ), network, program );
+            const saved = JSON.parse( readFileSync( vaultFile, "utf8" ) ) as { genesisUtxoRef: string, scriptHash: string, script?: string };
+            const [ id, index ] = saved.genesisUtxoRef.split( "#" );
+            const genesisUtxoRef = new TxOutRef( { id, index: Number( index ) } );
+            // the script the vault was created with; a file from before it was kept can only be derived again
+            const vault = saved.script !== undefined
+                ? vaultOfScript( genesisUtxoRef, Script.plutusV3( fromHex( saved.script ) ), network )
+                : vaultOf( genesisUtxoRef, network, program );
+            if( vault.hash.toString() !== saved.scriptHash )
+            throw new Error(
+                `${vaultFile} is the vault of script ${saved.scriptHash}, and the contract as it is built now gives ` +
+                `${vault.hash.toString()}: this vault was created with another build of the contract, and only that build can spend it`
+            );
+            this._vault = vault;
         }
     }
 
@@ -160,6 +176,7 @@ export class VaultSession
             genesisUtxoRef: vault.genesisUtxoRef.toString(),
             scriptHash: vault.hash.toString(),
             address: vault.address.toString(),
+            script: toHex( vault.script.bytes ),
         }, null, 2 ) + "\n" );
         this._vault = vault;
 

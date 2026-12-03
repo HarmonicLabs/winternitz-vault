@@ -15,8 +15,9 @@ preprod run now.
 
 > **Status.** Experimental and unaudited: testnets only. The contract has been
 > run end to end against a real `cardano-node` 11.0 on a local devnet at
-> protocol version 11 (genesis, deposits, two key-rotating spends, hostile
-> transactions refused). It has not been deployed to preprod yet; the commands
+> protocol version 11: genesis, deposits, key-rotating spends, a signed spend
+> given another collateral, hostile transactions refused, and script budgets
+> equal to the node's. It has not been deployed to preprod yet; the commands
 > to do so are [below](#on-preprod).
 
 ## Why
@@ -178,8 +179,8 @@ Needs `cardano-node`, `cardano-cli` and `cardano-testnet` 11.x on `PATH`.
 
 ```sh
 npm run devnet         # a 3-node devnet at protocol version 11, about four minutes
-npm run e2e            # genesis, deposits, two spends, what the node must refuse
-npm run devnet:stop
+npm run e2e            # genesis, deposits, three spends, what the node must refuse
+npm run devnet:stop    # and `npm run devnet:start` brings the same chain back in seconds
 ```
 
 `npm run e2e` also asks the node what each script costs and compares it with
@@ -199,9 +200,14 @@ npm run vault -- status
 npm run vault -- spend addr_test1... 10      # key 0 signs, key 1 takes over
 ```
 
-`.vault/` holds the wallet key, the master seed and the record of what each
-key signed. It is git-ignored. Back up the seed, and never restore an old
-ledger file next to a newer chain state.
+`.vault/` holds the wallet key, the master seed, the record of what each key
+signed, and the vault's own script. It is git-ignored. Back up the seed, and
+never restore an old ledger file next to a newer chain state.
+
+A vault *is* its script: recompiling the contract, with any change or another
+compiler version, gives another script and another address for the same
+genesis UTxO. So an existing vault is always loaded from the script saved in
+its `vault.json`, never from the current build.
 
 ## How it is tested
 
